@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>無限タイピングコロシアム</title>
+<style>
+body{font-family:system-ui;background:#0f172a;color:#e5e7eb;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}
+.card{background:#020617;padding:26px;border-radius:16px;width:480px;box-shadow:0 20px 40px rgba(0,0,0,.45)}
+h1{text-align:center;margin:0 0 6px}
+.select{display:flex;gap:6px;margin-bottom:8px}
+select{flex:1;padding:6px;border-radius:6px}
+.word{text-align:center;font-size:22px;margin:16px 0}
+input{width:100%;padding:12px;font-size:18px;border-radius:8px;border:none;outline:none}
+.info{display:flex;justify-content:space-between;font-size:12px;margin-top:6px}
+.bar{height:8px;background:#1e293b;border-radius:4px;overflow:hidden;margin-top:4px}
+.bar>div{height:100%;background:#38bdf8}
+.enemybar>div{background:#f87171}
+.log{font-size:12px;opacity:.85;margin-top:6px;min-height:20px}
+.haki{color:#fb923c;font-weight:bold}
+button{margin-top:12px;width:100%;padding:10px;border-radius:8px;border:none;font-weight:bold;background:#38bdf8;color:#020617;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="card" id="home">
+<h1>⚔ 無限タイピングコロシアム</h1>
+<div class="select">
+<div class="log" id="homeInfo">未開始</div>
+<button id="goGame">ゲーム開始</button>
+</div>
+<div class="card" id="game" style="display:none">
+<h1>⚔ 無限タイピングコロシアム</h1>
+<div class="select">
+<select id="job">
+  <option value="balanced">バランス型</option>
+  <option value="berserk">狂戦士（高火力）</option>
+  <option value="monk">覇気使い（コンボ特化）</option>
+</select>
+<select id="mode">
+  <option value="infinite">無限モード</option>
+</select>
+</div>
+<div class="word" id="word">START</div>
+<input id="input" disabled placeholder="ここに入力">
+<div class="info"><span id="playerInfo"></span><span id="enemyInfo"></span></div>
+<div class="bar"><div id="playerBar"></div></div>
+<div class="bar enemybar"><div id="enemyBar"></div></div>
+<div class="log" id="log"></div>
+<button id="start">リスタート</button>
+</div>
+
+<script>
+const baseEnemies=[
+ {name:"スライム",lines:["ぷるぷるしている","たけのこ"]},
+ {name:"ゴブリン",lines:["おれはがりべん","たいぴんぐげーむ"]},
+ {name:"ナイト",lines:["きーぼーどをしんじろ","みすはゆるされない"]},
+ {name:"ウィザード",lines:["ころしあむへようこそ","かんがえるなうて"]},
+ {name:"ドラゴン",lines:["すべてをやきつくす","おまえのゆびはついてこれるか"]}
+];
+
+const jobs={
+ balanced:{hp:60,atk:1,hakiReq:5,hakiMul:2},
+ berserk:{hp:50,atk:1.4,hakiReq:6,hakiMul:2.5},
+ monk:{hp:65,atk:0.9,hakiReq:4,hakiMul:3}
+};
+
+const word=document.getElementById("word");
+const input=document.getElementById("input");
+const pInfo=document.getElementById("playerInfo");
+const eInfo=document.getElementById("enemyInfo");
+const pBar=document.getElementById("playerBar");
+const eBar=document.getElementById("enemyBar");
+const log=document.getElementById("log");
+const startBtn=document.getElementById("start");
+const home=document.getElementById("home");
+const game=document.getElementById("game");
+const homeInfo=document.getElementById("homeInfo");
+const goGame=document.getElementById("goGame");
+
+let job,round,enemy,enemyHP,maxEnemyHP;
+let highestRound=0; // 到達済みラウンド保持
+let tutorialMode=false;
+let pLv,pExp,pHP,maxHP,combo,haki,hakiLv,timer;
+
+function needExp(){return pLv*12}
+
+function startGame(){
+ job=jobs[document.getElementById("job").value];
+ pLv=pLv||1; pExp=pExp||0; combo=0; haki=false; hakiLv=hakiLv||1; round=1;
+ maxHP=job.hp + (pLv-1)*8; pHP=maxHP;
+ tutorialMode=true;
+ home.style.display="none";
+ game.style.display="block";
+ input.disabled=false; startBtn.disabled=false;
+ spawnEnemy();
+}
+
+function spawnEnemy(){
+ const isTutorial = tutorialMode && round===1;
+ const isBoss = !isTutorial && round % 5 === 0;
+ let base;
+ if(isTutorial){
+   base={name:"訓練用スライム",lines:["Enterをおしてこうげき","みたままうて","あわてなくていい"]};
+ }
+ else if(isBoss){
+   base={name:`ボス`,lines:["ここまでこれたか","たいぴんぐのちからをみせろ","おまえのゆびはまだうごくか"]};
+ }
+ else{
+   base=baseEnemies[Math.floor(Math.random()*baseEnemies.length)];
+ }
+ const scale=isTutorial?0.5:1+round*0.18;
+ enemy={
+   name:isTutorial?base.name:(isBoss?`${base.name} Lv${round}`:base.name),
+   atk:isTutorial?0:Math.floor((isBoss?6:3)*scale),
+   spd:isTutorial?999999:Math.max(500,2000-round*60),
+   lines:base.lines
+ };
+ maxEnemyHP=Math.floor((isTutorial?10:(isBoss?40:20))*scale);
+ enemyHP=maxEnemyHP;
+ highestRound=Math.max(highestRound, round);
+
+ log.textContent=isTutorial?"チュートリアル：まずは落ち着いて入力しよう":`Round ${round}：${enemy.name} 出現${isBoss?"（BOSS）":""}`;
+ nextText(); updateUI();
+ if(timer)clearInterval(timer);
+ if(!isTutorial){
+   timer=setInterval(()=>{pHP-=enemy.atk;if(pHP<=0)return gameOver();updateUI()},enemy.spd);
+ }
+}(()=>{pHP-=enemy.atk;if(pHP<=0)return gameOver();updateUI()},enemy.spd);
+};
+ maxEnemyHP=Math.floor(20*scale); enemyHP=maxEnemyHP;
+ log.textContent=`Round ${round}：${enemy.name} 出現`;
+ nextText(); updateUI();
+ if(timer)clearInterval(timer);
+ timer=setInterval(()=>{pHP-=enemy.atk;if(pHP<=0)return gameOver();updateUI()},enemy.spd);
+}
+
+function nextText(){enemyText=enemy.lines[Math.floor(Math.random()*enemy.lines.length)];word.textContent=enemyText;input.value=""}
+
+function updateUI(){
+ pInfo.innerHTML=`Lv${pLv} HP ${pHP}/${maxHP} EXP ${pExp}/${needExp()} ${haki?'<span class="haki">覇気Lv'+hakiLv+'🔥</span>':''}`;
+ eInfo.textContent=`${enemy.name} HP ${enemyHP}`;
+ pBar.style.width=`${(pHP/maxHP)*100}%`;
+ eBar.style.width=`${(enemyHP/maxEnemyHP)*100}%`;
+}
+
+function gainExp(val){pExp+=val;while(pExp>=needExp()){pExp-=needExp();pLv++;maxHP+=8;pHP=maxHP;hakiLv++;log.textContent=`レベルアップ！ Lv${pLv} / 覇気Lv${hakiLv}`}}
+
+function gameOver(){
+ clearInterval(timer);
+ word.textContent="GAME OVER";
+ input.disabled=true;
+ game.style.display="none";
+ home.style.display="block";
+ homeInfo.textContent=`Lv${pLv} / 到達Round ${highestRound} / 次のLvまで ${needExp()-pExp} EXP`;
+}
+}
+
+input.addEventListener("keydown",e=>{
+ if(e.key!=="Enter")return;
+ if(input.value===enemyText){
+   combo++;
+   if(combo>=job.hakiReq&&!haki){haki=true;setTimeout(()=>{haki=false;updateUI()},5000)}
+   const dmg=enemyText.length*job.atk*(haki?job.hakiMul*hakiLv:1);
+   enemyHP-=Math.floor(dmg);
+   if(enemyHP<=0){gainExp(5+round);round++;combo=0;spawnEnemy();return}
+   updateUI(); nextText();
+ } else {
+   combo=0; pHP-=5; if(pHP<=0)return gameOver(); updateUI(); input.value="";
+ }
+});
+
+startBtn.addEventListener("click",startGame);
+goGame.addEventListener("click",startGame);
+</script>
+</body>
+</html>
